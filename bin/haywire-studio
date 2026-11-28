@@ -2,9 +2,13 @@
 # Run the studio with every library from the umbrella environment, from the repository
 # or worktree you are in. Arguments go to `haywire`.
 #
-# In a worktree, its packages (packages/*, barn/*) replace the umbrella's copies for
-# this run, and the worktree gets a studio port of its own (lowest free above 8124,
-# kept in its .haywire/settings.json). A main checkout runs as the umbrella has it.
+# In a worktree, the studio runs from an environment of the worktree's own,
+# .haywire/studio-env: the umbrella's environment synced from its lock, with the
+# worktree's packages (packages/*, barn/*) installed over the umbrella's copies on every
+# start. It stays on disk while the studio runs, which `haywire studio start` detaches,
+# and goes with the worktree (.haywire/ is ignored). The worktree also gets a studio port
+# of its own (lowest free above 8124, kept in its .haywire/settings.json). A main checkout
+# runs as the umbrella has it.
 set -euo pipefail
 
 script="${BASH_SOURCE[0]}"
@@ -25,6 +29,7 @@ root="$(cd -P "$root" && pwd)"
 main="$(cd -P "$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)/.." && pwd)"
 
 overlay=()
+env_dir=""
 if [ "$root" != "$main" ]; then
   # Sources like "../haywire-repo/..." name a sibling repository; a worktree outside the
   # umbrella gets a link beside it to the umbrella's copy.
@@ -34,8 +39,12 @@ if [ "$root" != "$main" ]; then
       ln -s "$umbrella/$sibling" "$link"
     fi
   done
+  env_dir="$root/.haywire/studio-env"
+  mkdir -p "$root/.haywire"
+  # Everything in .haywire/ is the folder's own and never committed, as the studio writes it.
+  [ -e "$root/.haywire/.gitignore" ] || printf '*\n' > "$root/.haywire/.gitignore"
   for pkg in "$root"/packages/*/ "$root"/barn/*/; do
-    [ -f "$pkg/pyproject.toml" ] && overlay+=(--with-editable "${pkg%/}")
+    [ -f "$pkg/pyproject.toml" ] && overlay+=(-e "${pkg%/}")
   done
   python3 -I -c '
 import sys
@@ -46,8 +55,21 @@ print(assign_studio_port(Path(sys.argv[2]), Path(sys.argv[3])))
 ' "$umbrella/haywire-repo/scripts" "$root" "$main"
 fi
 
-# Pick up a library a repository gained or lost; uv run below syncs the environment.
+# Pick up a library a repository gained or lost; the sync below installs it.
 "$umbrella/bin/umbrella-sync" --no-sync --quiet || echo "haywire-studio: starting with the package list as it is" >&2
 
 cd "$root"
-exec uv run --project "$umbrella" ${overlay[@]+"${overlay[@]}"} haywire "$@"
+if [ -z "$env_dir" ]; then
+  exec uv run --project "$umbrella" haywire "$@"
+fi
+
+# Not `uv run --with-editable`: its environment is temporary and deleted when uv exits,
+# while the detached studio still runs from it (haywire#299). The sync puts the umbrella's
+# copies back, so the worktree's packages go over them again each time.
+UV_PROJECT_ENVIRONMENT="$env_dir" uv sync --project "$umbrella" --quiet
+if [ ${#overlay[@]} -gt 0 ]; then
+  uv pip install --python "$env_dir/bin/python" --quiet "${overlay[@]}"
+fi
+export VIRTUAL_ENV="$env_dir"
+export PATH="$env_dir/bin:$PATH"
+exec "$env_dir/bin/haywire" "$@"
