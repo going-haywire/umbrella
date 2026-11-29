@@ -76,16 +76,20 @@ haywire-studio            # arguments go to haywire, e.g. --no-browser
 
 It first runs `bin/umbrella-sync --no-sync --quiet`, so a library a repository gained
 is in the run without a manual sync.
-In a main checkout it is then `uv run --project <this folder> haywire`. In a worktree, for
-that run only, the worktree's `packages/*` and `barn/*` replace the umbrella's copies,
-and the worktree gets a studio port of its own (the lowest free one above 8124, kept in
-its `.haywire/settings.json`, by `haywire-repo/scripts/worktree_setup.py`), so several
-worktrees run side by side. A worktree outside this folder gets a link beside it for
-each `../<repository>` its sources name, pointing at this folder's copy. Code that lists
-every installed distribution sees a replaced package twice; library discovery does not.
+In a main checkout it is then `uv run --project <this folder> haywire`. A worktree runs
+from an environment of its own, `<worktree>/.haywire/studio-env`: on each start it is
+synced from this folder's lock, then the worktree's `packages/*` and `barn/*` are
+installed over the umbrella's copies, and `haywire` runs from it. It outlives the start,
+so the detached studio's interpreter stays on disk, and it goes with the worktree
+(`.haywire/` is never committed). It shares its files with uv's cache, so it costs little
+disk; the sync and the install add a few seconds to each start. The worktree also gets a
+studio port of its own (the lowest free one above 8124, kept in its
+`.haywire/settings.json`, by `haywire-repo/scripts/worktree_setup.py`), so several
+worktrees run side by side. A worktree outside this folder gets a link beside it for each
+`../<repository>` its sources name, pointing at this folder's copy.
 
 The worktree's sources must name every haywire package it depends on; one missing is
-installed from PyPI for the run instead of this folder's copy.
+installed from PyPI instead of this folder's copy.
 
 ### Orchestrators
 
