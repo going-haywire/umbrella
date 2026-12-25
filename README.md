@@ -16,6 +16,7 @@ haywire/                    ← this repository (umbrella files only)
 ├── haybale-stream/
 ├── haybale-protokol/
 ├── haybale-agents/
+├── haybale-docs-review/
 ├── haybale-comfyui/
 └── marketplace/            ← the curated catalogue (no library code)
 ```
@@ -41,6 +42,7 @@ gh repo clone going-haywire/haybale-stream
 gh repo clone going-haywire/haybale-comfyui
 gh repo clone going-haywire/haybale-protokol
 gh repo clone going-haywire/haybale-agents
+gh repo clone going-haywire/haybale-docs-review
 gh repo clone going-haywire/marketplace
 bin/umbrella-sync
 ```
